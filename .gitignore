@@ -1,6 +1,11 @@
-# Exclude customer-level datasets
+# Exclude raw datasets
 data/raw/*.csv
+
+# Exclude individual-order datasets
 data/processed/*.csv
+
+# Allow aggregated dashboard data
+!data/processed/dashboard_summary.csv
 
 # Python temporary files
 __pycache__/

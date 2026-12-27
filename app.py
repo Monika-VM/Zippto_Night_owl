@@ -1,15 +1,10 @@
-# ==========================================================
-# ZIP PTO NIGHT OWL - STREAMLIT DASHBOARD
-# INTERACTIVE FILTERS AND CUSTOM KPI CARDS
-# ==========================================================
-
 import streamlit as st
 import pandas as pd
 from html import escape
 
-# ----------------------------------------------------------
+# ==========================================================
 # 1. PAGE CONFIGURATION
-# ----------------------------------------------------------
+# ==========================================================
 
 st.set_page_config(
     page_title="Zippto Night Owl Dashboard",
@@ -18,44 +13,31 @@ st.set_page_config(
 )
 
 st.title("🌙 Zippto Night Owl Analytics")
-
 st.caption(
     "Interactive analysis of late-night grocery orders, "
     "customer behavior, and profitability."
 )
 
-
-# ----------------------------------------------------------
-# 2. LOAD AND PREPARE DATA
-# ----------------------------------------------------------
+# ==========================================================
+# 2. LOAD AGGREGATED DATA
+# ==========================================================
 
 @st.cache_data
 def load_data():
-
     df = pd.read_csv(
-        "data/processed/dashboard_data.csv"
+        "data/processed/dashboard_summary.csv"
     )
 
-    # Convert order_week to datetime
-    df["order_week"] = pd.to_datetime(
-        df["order_week"]
-    )
+    df["order_week"] = pd.to_datetime(df["order_week"])
 
-    # Create week numbers based on launch date
     launch_date = pd.Timestamp("2026-09-28")
 
     df["week_number"] = (
         ((df["order_week"] - launch_date).dt.days // 7) + 1
     )
 
-    # Create Week 1, Week 2, etc.
     df["week_label"] = (
         "Week " + df["week_number"].astype(str)
-    )
-
-    # Convert on_time to Boolean
-    df["on_time"] = (
-        df["on_time"].astype(str).str.strip().str.lower() == "true"
     )
 
     return df
@@ -63,36 +45,28 @@ def load_data():
 
 df = load_data()
 
-
-# ----------------------------------------------------------
+# ==========================================================
 # 3. SIDEBAR FILTERS
-# ----------------------------------------------------------
+# ==========================================================
 
 st.sidebar.header("🔎 Dashboard Filters")
 
-# City filter
-city_options = sorted(
-    df["city"].dropna().unique()
-)
+city_options = sorted(df["city"].dropna().unique())
 
 selected_cities = st.sidebar.multiselect(
     "Select City",
-    options=city_options,
+    city_options,
     default=city_options
 )
 
-# Hour-band filter
-band_options = sorted(
-    df["hour_band"].dropna().unique()
-)
+band_options = sorted(df["hour_band"].dropna().unique())
 
 selected_bands = st.sidebar.multiselect(
     "Select Hour Band",
-    options=band_options,
+    band_options,
     default=band_options
 )
 
-# Week filter
 week_options = (
     df[["week_number", "week_label"]]
     .drop_duplicates()
@@ -102,25 +76,23 @@ week_options = (
 
 selected_weeks = st.sidebar.multiselect(
     "Select Week",
-    options=week_options,
+    week_options,
     default=week_options
 )
 
-# Experiment-group filter
 group_options = sorted(
     df["experiment_group"].dropna().unique()
 )
 
 selected_groups = st.sidebar.multiselect(
     "Select Experiment Group",
-    options=group_options,
+    group_options,
     default=group_options
 )
 
-
-# ----------------------------------------------------------
+# ==========================================================
 # 4. APPLY FILTERS
-# ----------------------------------------------------------
+# ==========================================================
 
 filtered_df = df[
     df["city"].isin(selected_cities)
@@ -129,71 +101,43 @@ filtered_df = df[
     & df["experiment_group"].isin(selected_groups)
 ].copy()
 
-
-# ----------------------------------------------------------
-# 5. CALCULATE KPIs
-# ----------------------------------------------------------
-
-# Total orders
-total_orders = len(filtered_df)
-
-# Total GMV
-total_gmv = filtered_df["gmv"].sum()
-
-# Average Order Value
-aov = (
-    total_gmv / total_orders
-    if total_orders > 0
-    else 0
-)
-
-# Contribution Margin per Order
-margin_per_order = (
-    filtered_df["contribution_margin"].sum() / total_orders
-    if total_orders > 0
-    else 0
-)
-
-# Repeat Rate
-# Percentage of customers with at least 2 orders
-# within the selected filters
-
-customer_orders = (
-    filtered_df.groupby("customer_id").size()
-)
-
-repeat_rate = (
-    (customer_orders >= 2).mean() * 100
-    if len(customer_orders) > 0
-    else 0
-)
-
-# On-Time Delivery Percentage
-on_time_rate = (
-    filtered_df["on_time"].mean() * 100
-    if total_orders > 0
-    else 0
-)
-
-total_margin = filtered_df["contribution_margin"].sum()
-
-# ----------------------------------------------------------
-# 6. CUSTOM KPI CARD STYLING
-# ----------------------------------------------------------
 # ==========================================================
-# CUSTOM DASHBOARD FONT SIZES AND KPI CARD STYLING
+# 5. CALCULATE KPIs
+# ==========================================================
+
+def calculate_metrics(data):
+    orders = int(data["total_orders"].sum())
+    gmv = data["total_gmv"].sum()
+    margin = data["total_margin"].sum()
+
+    valid = data["valid_delivery_times"].sum()
+    on_time = data["on_time_orders"].sum()
+
+    return {
+        "orders": orders,
+        "gmv": gmv,
+        "margin": margin,
+        "aov": gmv / orders if orders else 0,
+        "margin_per_order": margin / orders if orders else 0,
+        "on_time_rate": (
+            on_time / valid * 100 if valid else 0
+        )
+    }
+
+
+metrics = calculate_metrics(filtered_df)
+
+# ==========================================================
+# 6. CUSTOM KPI STYLING
 # ==========================================================
 
 st.markdown("""
 <style>
-
-/* Dashboard title */
 h1 {
     font-size: 42px !important;
     font-weight: 800 !important;
 }
 
-/* Section headings */
 h2 {
     font-size: 30px !important;
 }
@@ -202,17 +146,14 @@ h3 {
     font-size: 25px !important;
 }
 
-/* Normal dashboard text */
 p {
     font-size: 18px !important;
 }
 
-/* Sidebar labels */
 [data-testid="stSidebar"] label {
     font-size: 18px !important;
 }
 
-/* KPI card design */
 .kpi-card {
     background: linear-gradient(135deg, #172554, #1e40af);
     padding: 26px;
@@ -222,7 +163,6 @@ p {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
-/* KPI titles */
 .kpi-title {
     font-size: 19px !important;
     font-weight: 600;
@@ -230,100 +170,78 @@ p {
     margin-bottom: 14px;
 }
 
-/* KPI values */
 .kpi-value {
     font-size: 36px !important;
     font-weight: 800;
     color: white;
     overflow-wrap: anywhere;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
 
-# ----------------------------------------------------------
-# 7. FUNCTION TO DISPLAY CUSTOM KPI CARDS
-# ----------------------------------------------------------
-# ----------------------------------------------------------
-# FIXED CUSTOM KPI CARD FUNCTION
-# ----------------------------------------------------------
-
 def kpi_card(title, value):
     html = (
-        f'<div class="kpi-card">'
+        '<div class="kpi-card">'
         f'<div class="kpi-title">{escape(str(title))}</div>'
         f'<div class="kpi-value">{escape(str(value))}</div>'
-        f'</div>'
+        '</div>'
     )
 
-    st.markdown(
-        html,
-        unsafe_allow_html=True
-    )
+    st.markdown(html, unsafe_allow_html=True)
 
-
-# ----------------------------------------------------------
-# 8. DISPLAY SIX KPI CARDS
-# ----------------------------------------------------------
+# ==========================================================
+# 7. DISPLAY KPI CARDS
+# ==========================================================
 
 st.subheader("📊 Key Performance Indicators")
 
-# First row
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    kpi_card(
-        "📦 Total Orders",
-        f"{total_orders:,}"
-    )
+    kpi_card("📦 Total Orders", f"{metrics['orders']:,}")
 
 with col2:
-    kpi_card(
-        "💰 Total GMV",
-        f"₹{total_gmv:,.0f}"
-    )
+    kpi_card("💰 Total GMV", f"₹{metrics['gmv']:,.0f}")
 
 with col3:
-    kpi_card(
-        "🛒 Average Order Value",
-        f"₹{aov:,.0f}"
-    )
+    kpi_card("🛒 Average Order Value", f"₹{metrics['aov']:,.0f}")
 
-
-# Second row
 col4, col5, col6 = st.columns(3)
 
 with col4:
     kpi_card(
         "📈 Contribution Margin / Order",
-        f"₹{margin_per_order:,.2f}"
+        f"₹{metrics['margin_per_order']:,.2f}"
     )
-
 with col5:
     kpi_card(
-        "🔁 Repeat Customer Rate",
-        f"{repeat_rate:.1f}%"
+        "🔁 Overall Night Repeat Rate",
+        "85.72%"
     )
 
 with col6:
     kpi_card(
         "⏱️ On-Time Delivery",
-        f"{on_time_rate:.1f}%"
+        f"{metrics['on_time_rate']:.1f}%"
     )
-
-# ----------------------------------------------------------
-# ----------------------------------------------------------
+st.caption(
+    "Night repeat rate (85.72%) is calculated for all night "
+    "orders since launch and remains fixed when filters change."
+)
+# ==========================================================
+# 8. PROFITABILITY SUMMARY
+# ==========================================================
 
 st.subheader("💰 Profitability Summary")
 
 kpi_card(
     "Total Contribution Profit/Loss",
-    f"₹{total_margin:,.0f}"
+    f"₹{metrics['margin']:,.0f}"
 )
+
 # ==========================================================
 # 9. DRILL-DOWN ANALYSIS
-# CITY → HOUR BAND → WEEK
 # ==========================================================
 
 st.subheader("🔍 Detailed Business Analysis")
@@ -333,10 +251,6 @@ st.caption(
     "by city, hour band, and week."
 )
 
-# ----------------------------------------------------------
-# 1. SELECT CITY
-# ----------------------------------------------------------
-
 drill_city = st.selectbox(
     "Step 1: Select a City",
     options=sorted(filtered_df["city"].dropna().unique()),
@@ -345,14 +259,14 @@ drill_city = st.selectbox(
 )
 
 if drill_city:
-
     city_df = filtered_df[
         filtered_df["city"] == drill_city
     ]
 
     st.markdown(f"### 📍 {drill_city} Performance")
 
-    # City summary
+    city_metrics = calculate_metrics(city_df)
+
     city_summary = pd.DataFrame({
         "Metric": [
             "Total Orders",
@@ -362,11 +276,11 @@ if drill_city:
             "On-Time Delivery %"
         ],
         "Value": [
-            f"{len(city_df):,}",
-            f"₹{city_df['gmv'].sum():,.0f}",
-            f"₹{city_df['contribution_margin'].sum():,.0f}",
-            f"₹{city_df['contribution_margin'].mean():,.2f}",
-            f"{city_df['on_time'].mean() * 100:.1f}%"
+            f"{city_metrics['orders']:,}",
+            f"₹{city_metrics['gmv']:,.0f}",
+            f"₹{city_metrics['margin']:,.0f}",
+            f"₹{city_metrics['margin_per_order']:,.2f}",
+            f"{city_metrics['on_time_rate']:.1f}%"
         ]
     })
 
@@ -376,10 +290,6 @@ if drill_city:
         use_container_width=True
     )
 
-    # ------------------------------------------------------
-    # 2. SELECT HOUR BAND
-    # ------------------------------------------------------
-
     drill_band = st.selectbox(
         "Step 2: Select Hour Band",
         options=sorted(city_df["hour_band"].dropna().unique()),
@@ -388,7 +298,6 @@ if drill_city:
     )
 
     if drill_band:
-
         band_df = city_df[
             city_df["hour_band"] == drill_band
         ]
@@ -398,112 +307,115 @@ if drill_city:
         )
 
         band_summary = (
-            band_df
-            .groupby("week_label", as_index=False)
-            .agg(
-                total_orders=("order_id", "count"),
-                total_gmv=("gmv", "sum"),
-                total_margin=("contribution_margin", "sum"),
-                on_time_rate=("on_time", "mean")
+            band_df.groupby(
+                ["week_number", "week_label"],
+                as_index=False
             )
+            .agg(
+                total_orders=("total_orders", "sum"),
+                total_gmv=("total_gmv", "sum"),
+                total_margin=("total_margin", "sum"),
+                on_time_orders=("on_time_orders", "sum"),
+                valid_delivery_times=("valid_delivery_times", "sum")
+            )
+            .sort_values("week_number")
         )
 
         band_summary["margin_per_order"] = (
             band_summary["total_margin"]
-            / band_summary["total_orders"]
+            / band_summary["total_orders"].replace(0, float("nan"))
         )
 
         band_summary["on_time_rate"] = (
-            band_summary["on_time_rate"] * 100
+            band_summary["on_time_orders"]
+            / band_summary["valid_delivery_times"].replace(
+                0, float("nan")
+            )
+            * 100
         )
 
         st.dataframe(
-            band_summary.round(2),
+            band_summary.drop(
+                columns=["week_number"]
+            ).round(2),
             hide_index=True,
             use_container_width=True
         )
 
-        # --------------------------------------------------
-        # 3. SELECT WEEK
-        # --------------------------------------------------
-
         drill_week = st.selectbox(
             "Step 3: Select Week",
-            options=sorted(
-                band_df["week_label"].dropna().unique(),
-                key=lambda x: int(x.split()[1])
-            ),
+            options=band_summary["week_label"].tolist(),
             index=None,
             placeholder="Choose a week"
         )
 
         if drill_week:
-
             week_df = band_df[
                 band_df["week_label"] == drill_week
             ]
+
+            week_metrics = calculate_metrics(week_df)
 
             st.markdown(
                 f"### 📅 {drill_city} | "
                 f"{drill_band} | {drill_week}"
             )
 
-            # Week summary
             st.write(
                 "**Total Orders:**",
-                f"{len(week_df):,}"
+                f"{week_metrics['orders']:,}"
             )
 
             st.write(
                 "**Total GMV:**",
-                f"₹{week_df['gmv'].sum():,.0f}"
+                f"₹{week_metrics['gmv']:,.0f}"
             )
 
             st.write(
                 "**Total Contribution Margin:**",
-                f"₹{week_df['contribution_margin'].sum():,.0f}"
+                f"₹{week_metrics['margin']:,.0f}"
             )
 
             st.write(
                 "**Margin Per Order:**",
-                f"₹{week_df['contribution_margin'].mean():,.2f}"
+                f"₹{week_metrics['margin_per_order']:,.2f}"
             )
 
             st.write(
                 "**On-Time Delivery:**",
-                f"{week_df['on_time'].mean() * 100:.1f}%"
+                f"{week_metrics['on_time_rate']:.1f}%"
             )
 
-            # Display detailed records without original IDs
-            st.markdown("#### 📋 Detailed Orders")
+            st.markdown("#### 📋 Aggregated Business Data")
 
             st.dataframe(
                 week_df.drop(
-                    columns=["customer_id", "order_id"],
+                    columns=[
+                        "week_number",
+                        "week_label"
+                    ],
                     errors="ignore"
-                ),
+                ).round(2),
                 hide_index=True,
                 use_container_width=True
             )
-# ----------------------------------------------------------
-# 9. DISPLAY FILTERED DATA
-# ----------------------------------------------------------
 
-st.subheader("📋 Filtered Order Data")
+# ==========================================================
+# 10. DISPLAY FILTERED AGGREGATED DATA
+# ==========================================================
+
+st.subheader("📋 Filtered Business Data")
 
 st.write(
-    "Total Records:",
-    f"{total_orders:,}"
-)
-
-# Hide original customer and order identifiers
-display_df = filtered_df.drop(
-    columns=["customer_id", "order_id"],
-    errors="ignore"
+    "Total Orders:",
+    f"{metrics['orders']:,}"
 )
 
 st.dataframe(
-    display_df,
-    use_container_width=True,
-    hide_index=True
+    filtered_df.drop(
+        columns=["week_number", "week_label"],
+        errors="ignore"
+    ).round(2),
+    hide_index=True,
+    use_container_width=True
 )
